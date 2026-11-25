@@ -1,0 +1,3 @@
+[workspace]
+members = ["sim", "app"]
+resolver = "3"
