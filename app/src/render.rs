@@ -23,13 +23,15 @@ fn draw_body(
 
     if let Some(parent) = parent_info {
         let parent_screen_position = camera.world_to_screen(parent.position);
+        let current_angle = body.current_angle(parent.size, world_tick);
+        let rotation = -current_angle.to_degrees() as f32;
 
         draw_poly_lines(
             parent_screen_position.x,
             parent_screen_position.y,
-            200,
+            100,
             pixel_radius as f32,
-            0.0,
+            rotation,
             1.0,
             GRAY,
         );
