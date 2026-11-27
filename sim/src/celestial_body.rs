@@ -1,33 +1,50 @@
+use std::f64::consts::TAU;
+
 /// CelestialBodies are anything that can take up space in a system. Stars, planets, space stations, moons, etc.
 use crate::vec2::Vec2;
 
 pub struct CelestialBody {
     name: String,
+    /// A general size enum for the CelestialBody
+    size: BodySize,
     /// Radius from its center orbit point, in kilometers
     orbit_radius: f64,
     /// Angle around the center. In radians
-    orbit_angle: f64,
+    starting_orbit_angle: f64,
     /// The bodies that orbit this body
     children: Vec<CelestialBody>,
 }
 
 impl CelestialBody {
     /// Creates a CelestialBody without any children. Takes the angle in degrees.
-    pub fn new(name: impl Into<String>, orbit_radius: f64, orbit_angle_degrees: f64) -> Self {
-        Self::with_children(name, orbit_radius, orbit_angle_degrees, Vec::new())
+    pub fn new(
+        name: impl Into<String>,
+        size: BodySize,
+        orbit_radius: f64,
+        starting_orbit_angle_degrees: f64,
+    ) -> Self {
+        Self::with_children(
+            name,
+            size,
+            orbit_radius,
+            starting_orbit_angle_degrees,
+            Vec::new(),
+        )
     }
 
     /// Creates a CelestialBody with a specified vector of children. Takes the angle in degrees.
     pub fn with_children(
         name: impl Into<String>,
+        size: BodySize,
         orbit_radius: f64,
-        orbit_angle_degrees: f64,
+        starting_orbit_angle_degrees: f64,
         children: Vec<CelestialBody>,
     ) -> Self {
         Self {
             name: name.into(),
+            size,
             orbit_radius,
-            orbit_angle: orbit_angle_degrees.to_radians(),
+            starting_orbit_angle: starting_orbit_angle_degrees.to_radians(),
             children,
         }
     }
@@ -40,9 +57,15 @@ impl CelestialBody {
             .expect("There is no child to retrieve for this CelestialBody")
     }
 
-    pub fn print_recursively(&self, indent_count: usize, parent_position: Vec2) {
+    pub fn print_recursively(
+        &self,
+        indent_count: usize,
+        parent_position: Vec2,
+        parent_size: Option<BodySize>,
+        world_tick: u64,
+    ) {
         let indent = "\t";
-        let position = self.position(parent_position);
+        let position = self.position(parent_position, parent_size, world_tick);
 
         print!("{}", indent.repeat(indent_count));
 
@@ -51,7 +74,7 @@ impl CelestialBody {
                 "{} ({} km | {:.2}°) ({:.2} km, {:.2} km)",
                 self.name,
                 self.orbit_radius,
-                self.orbit_angle.to_degrees(),
+                self.starting_orbit_angle.to_degrees(),
                 position.x,
                 position.y
             );
@@ -60,14 +83,30 @@ impl CelestialBody {
         }
 
         for child in &self.children {
-            child.print_recursively(indent_count + 1, position);
+            child.print_recursively(indent_count + 1, position, Some(self.size), world_tick);
         }
     }
 
-    pub fn position(&self, parent_position: Vec2) -> Vec2 {
+    pub fn position(
+        &self,
+        parent_position: Vec2,
+        parent_size: Option<BodySize>,
+        world_tick: u64,
+    ) -> Vec2 {
+        let Some(parent_size) = parent_size else {
+            return parent_position;
+        };
+
+        if self.orbit_radius == 0.0 {
+            return parent_position;
+        }
+
+        let period = calculate_orbit_period(parent_size.mass(), self.orbit_radius);
+        let current_angle = self.starting_orbit_angle + TAU * (world_tick as f64 / period);
+
         let offset = Vec2 {
-            x: self.orbit_radius * self.orbit_angle.cos(),
-            y: self.orbit_radius * self.orbit_angle.sin(),
+            x: self.orbit_radius * current_angle.cos(),
+            y: self.orbit_radius * current_angle.sin(),
         };
 
         parent_position + offset
@@ -87,7 +126,44 @@ impl CelestialBody {
         self.orbit_radius
     }
 
-    pub fn orbit_angle(&self) -> f64 {
-        self.orbit_angle
+    pub fn starting_orbit_angle(&self) -> f64 {
+        self.starting_orbit_angle
     }
+
+    pub fn size(&self) -> BodySize {
+        self.size
+    }
+}
+
+/// The general size class of a body
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub enum BodySize {
+    Tiny,
+    Small,
+    Medium,
+    Large,
+
+    /// Typical Star
+    Massive,
+
+    /// Typical Black Hole
+    ExtraMassive,
+}
+
+impl BodySize {
+    /// Returns a mass in Earth masses based on a BodySize
+    pub fn mass(self) -> f64 {
+        match self {
+            Self::Tiny => 0.012,
+            Self::Small => 0.055,
+            Self::Medium => 1.0,
+            Self::Large => 318.0,
+            Self::Massive => 333_000.0,
+            Self::ExtraMassive => 3_300_000.0,
+        }
+    }
+}
+
+fn calculate_orbit_period(parent_mass: f64, child_orbit_radius: f64) -> f64 {
+    0.003 * (child_orbit_radius.powi(3) / parent_mass).sqrt()
 }
