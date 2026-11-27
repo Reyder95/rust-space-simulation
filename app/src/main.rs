@@ -29,12 +29,10 @@ async fn main() {
     let mut main_camera = Camera::new(Vec2 { x: 0.0, y: 0.0 }, 0.000001);
     let star = generate_system();
     let mut world = World::new(StarSystem::new(star));
-    world.star_system().root_body().print_recursively(
-        0,
-        Vec2 { x: 0.0, y: 0.0 },
-        None,
-        world.tick(),
-    );
+    world
+        .star_system()
+        .root_body()
+        .print_recursively(0, None, world.tick());
     let mut time_controller = TimeController::default();
     loop {
         main_camera.update();

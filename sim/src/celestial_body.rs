@@ -1,8 +1,11 @@
 use std::f64::consts::TAU;
 
-/// CelestialBodies are anything that can take up space in a system. Stars, planets, space stations, moons, etc.
 use crate::vec2::Vec2;
 
+/// A tuning scalar for the speed at which the simulation makes bodies orbit
+const ORBIT_PERIOD_K: f64 = 0.003;
+
+/// CelestialBodies are anything that can take up space in a system. Stars, planets, space stations, moons, etc.
 pub struct CelestialBody {
     name: String,
     /// A general size enum for the CelestialBody
@@ -60,12 +63,11 @@ impl CelestialBody {
     pub fn print_recursively(
         &self,
         indent_count: usize,
-        parent_position: Vec2,
-        parent_size: Option<BodySize>,
+        parent_info: Option<ParentInfo>,
         world_tick: u64,
     ) {
         let indent = "\t";
-        let position = self.position(parent_position, parent_size, world_tick);
+        let position = self.position(parent_info, world_tick);
 
         print!("{}", indent.repeat(indent_count));
 
@@ -83,33 +85,39 @@ impl CelestialBody {
         }
 
         for child in &self.children {
-            child.print_recursively(indent_count + 1, position, Some(self.size), world_tick);
+            child.print_recursively(
+                indent_count + 1,
+                Some(ParentInfo {
+                    size: self.size,
+                    position: position,
+                }),
+                world_tick,
+            );
         }
     }
 
-    pub fn position(
-        &self,
-        parent_position: Vec2,
-        parent_size: Option<BodySize>,
-        world_tick: u64,
-    ) -> Vec2 {
-        let Some(parent_size) = parent_size else {
-            return parent_position;
+    pub fn position(&self, parent_info: Option<ParentInfo>, world_tick: u64) -> Vec2 {
+        let Some(parent) = parent_info else {
+            return Vec2::new(0.0, 0.0);
         };
 
         if self.orbit_radius == 0.0 {
-            return parent_position;
+            return parent.position;
         }
 
-        let period = calculate_orbit_period(parent_size.mass(), self.orbit_radius);
-        let current_angle = self.starting_orbit_angle + TAU * (world_tick as f64 / period);
+        let current_angle = self.current_angle(parent.size, world_tick);
 
         let offset = Vec2 {
             x: self.orbit_radius * current_angle.cos(),
             y: self.orbit_radius * current_angle.sin(),
         };
 
-        parent_position + offset
+        parent.position + offset
+    }
+
+    pub fn current_angle(&self, parent_size: BodySize, world_tick: u64) -> f64 {
+        let period = calculate_orbit_period(parent_size.mass(), self.orbit_radius);
+        self.starting_orbit_angle + TAU * (world_tick as f64 / period)
     }
 
     // Getters
@@ -164,6 +172,12 @@ impl BodySize {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ParentInfo {
+    pub size: BodySize,
+    pub position: Vec2,
+}
+
 fn calculate_orbit_period(parent_mass: f64, child_orbit_radius: f64) -> f64 {
-    0.003 * (child_orbit_radius.powi(3) / parent_mass).sqrt()
+    ORBIT_PERIOD_K * (child_orbit_radius.powi(3) / parent_mass).sqrt()
 }
